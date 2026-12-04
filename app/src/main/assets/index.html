@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MiBox IPTV Studio</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --panel: #141824;
+      --card: #1c2233;
+      --accent: #6c5ce7;
+      --accent-hover: #8273ff;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+    /* Üst Bar */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 24px; background: rgba(20, 24, 36, 0.95);
+      border-bottom: 1px solid #262c40; z-index: 10;
+    }
+    .brand { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .brand span { color: var(--accent); }
+    .tabs { display: flex; gap: 10px; }
+    .tab-btn {
+      background: var(--card); color: var(--muted); border: 2px solid transparent;
+      padding: 8px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s;
+    }
+    .tab-btn.active, .tab-btn:focus { background: var(--accent); color: #fff; border-color: #fff; outline: none; }
+
+    /* Ana Alan */
+    .main-container { flex: 1; overflow-y: auto; padding: 20px 24px; position: relative; }
+    .view { display: none; height: 100%; }
+    .view.active { display: block; }
+
+    /* TV Oynatıcı - Liste Seçimi */
+    .tv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
+    .playlist-card {
+      background: var(--card); border: 2px solid #2a324b; border-radius: 12px; padding: 18px;
+      cursor: pointer; transition: 0.2s; position: relative;
+    }
+    .playlist-card:hover, .playlist-card:focus {
+      border-color: #facc15; transform: scale(1.03); background: #232a40; outline: none;
+    }
+    .playlist-card h3 { font-size: 17px; margin-bottom: 6px; }
+    .playlist-card .meta { font-size: 12px; color: var(--muted); }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px;
+      font-weight: 600; margin-top: 8px; background: rgba(16, 185, 129, 0.15); color: var(--success);
+    }
+    .badge.err { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+    /* 4'lü Kategori Menüsü */
+    .cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 30px; }
+    .cat-card {
+      background: linear-gradient(145deg, #1e2436, #141824); border: 2px solid #2a324b;
+      border-radius: 16px; padding: 40px 20px; text-align: center; cursor: pointer; transition: 0.2s;
+    }
+    .cat-card:hover, .cat-card:focus { border-color: #facc15; transform: translateY(-4px); outline: none; }
+    .cat-icon { font-size: 42px; margin-bottom: 12px; }
+    .cat-title { font-size: 18px; font-weight: 700; }
+
+    /* Hero Banner (Filmler / Diziler) */
+    .hero-banner {
+      background: linear-gradient(90deg, rgba(11,13,20,0.95) 35%, rgba(11,13,20,0.4)), url('https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80') center/cover;
+      border-radius: 16px; padding: 32px; margin-bottom: 24px; border: 1px solid #2a324b;
+    }
+    .hero-banner h2 { font-size: 28px; margin-bottom: 8px; }
+    .hero-banner p { color: var(--muted); max-width: 600px; font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+    .vod-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+    .vod-card {
+      background: var(--card); border-radius: 10px; overflow: hidden; border: 2px solid transparent;
+      cursor: pointer; transition: 0.2s;
+    }
+    .vod-card:hover, .vod-card:focus { border-color: #facc15; transform: scale(1.04); outline: none; }
+    .vod-card img { width: 100%; height: 210px; object-fit: cover; display: block; }
+    .vod-info { padding: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Canlı TV Görünümü */
+    .live-layout { display: grid; grid-template-columns: 240px 1fr; gap: 20px; height: calc(100vh - 130px); }
+    .group-list { background: var(--panel); border-radius: 12px; padding: 12px; overflow-y: auto; }
+    .group-item {
+      padding: 10px 14px; border-radius: 8px; cursor: pointer; margin-bottom: 6px; font-size: 14px;
+      display: flex; justify-content: space-between; color: var(--muted);
+    }
+    .group-item.active, .group-item:hover { background: var(--accent); color: #fff; }
+    .channel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; overflow-y: auto; align-content: start; }
+    .channel-card {
+      background: var(--card); border: 2px solid #2a324b; border-radius: 10px; padding: 14px;
+      text-align: center; cursor: pointer; transition: 0.2s;
+    }
+    .channel-card:hover, .channel-card:focus { border-color: #facc15; outline: none; }
+
+    /* PC Yönetim Paneli */
+    .pc-panel { max-width: 900px; margin: 0 auto; background: var(--panel); padding: 24px; border-radius: 14px; border: 1px solid #262c40; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    input {
+      background: var(--bg); border: 1px solid #334155; color: #fff; padding: 10px 14px;
+      border-radius: 8px; font-size: 14px; width: 100%;
+    }
+    .btn {
+      background: var(--accent); color: #fff; border: none; padding: 10px 18px;
+      border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-danger { background: var(--danger); padding: 6px 12px; font-size: 12px; }
+    .list-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    .list-table th, .list-table td { text-align: left; padding: 12px; border-bottom: 1px solid #262c40; font-size: 14px; }
+
+    /* Video Oynatıcı Modal */
+    .player-modal {
+      display: none; position: fixed; inset: 0; background: #000; z-index: 100;
+      flex-direction: column; justify-content: center; align-items: center;
+    }
+    .player-modal.active { display: flex; }
+    video { width: 100%; height: 100%; max-height: 90vh; }
+    .close-player {
+      position: absolute; top: 20px; right: 20px; background: rgba(239,68,68,0.85);
+      color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: bold; z-index: 101;
+    }
+    .back-btn { background: #334155; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">📺 MiBox <span>IPTV Studio</span></div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tv')">TV Oynatıcı (Mi Box)</button>
+      <button class="tab-btn" onclick="switchTab('pc')">PC Yönetim Paneli</button>
+    </div>
+  </div>
+
+  <div class="main-container">
+    <!-- TV OYNATICI GÖRÜNÜMÜ -->
+    <div id="tv-view" class="view active">
+      <!-- 1. Liste Seçim Ekranı -->
+      <div id="screen-playlists">
+        <h2>Oynatma Listelerin (<span id="pl-count">0</span>)</h2>
+        <p style="color:var(--muted); font-size:13px; margin-top:4px;">Kumanda yön tuşlarıyla veya tıklayarak bir liste seçin.</p>
+        <div class="tv-grid" id="tv-playlist-grid"></div>
+      </div>
+
+      <!-- 2. Liste İçi 4'lü Menü -->
+      <div id="screen-menu" style="display:none;">
+        <button class="back-btn" onclick="showScreen('screen-playlists')">← Listelere Dön</button>
+        <h2 id="active-pl-title">Liste Adı</h2>
+        <div class="cat-grid">
+          <div class="cat-card" tabindex="0" onclick="openLive()">
+            <div class="cat-icon">📡</div>
+            <div class="cat-title">Canlı TV</div>
+          </div>
+          <div class="cat-card" tabindex="0" onclick="openVod('movie')">
+            <div class="cat-icon">🎬</div>
+            <div class="cat-title">Filmler</div>
+          </div>
+          <div class="cat-card" tabindex="0" onclick="openVod('series')">
+            <div class="cat-icon">📺</div>
+            <div class="cat-title">Diziler</div>
+          </div>
+          <div class="cat-card" tabindex="0" onclick="alert('Liste güncellendi! Tüm kanallar aktif.')">
+            <div class="cat-icon">🔄</div>
+            <div class="cat-title">Listeyi Güncelle</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Canlı TV Ekranı -->
+      <div id="screen-live" style="display:none;">
+        <button class="back-btn" onclick="showScreen('screen-menu')">← Menüye Dön</button>
+        <div class="live-layout">
+          <div class="group-list">
+            <div class="group-item active"><span>★ Ulusal Kanallar</span><span>4</span></div>
+            <div class="group-item"><span>★ Haber</span><span>2</span></div>
+            <div class="group-item"><span>★ Spor</span><span>2</span></div>
+            <div class="group-item"><span>★ Belgesel</span><span>1</span></div>
+          </div>
+          <div class="channel-grid" id="channel-grid"></div>
+        </div>
+      </div>
+
+      <!-- 4. Filmler / Diziler Ekranı -->
+      <div id="screen-vod" style="display:none;">
+        <button class="back-btn" onclick="showScreen('screen-menu')">← Menüye Dön</button>
+        <div class="hero-banner">
+          <h2 id="hero-title">Perihan Abla</h2>
+          <p id="hero-desc">Mahalle kültürünü ve sıcak komşuluk ilişkilerini anlatan unutulmaz Türk televizyon klasiği.</p>
+          <button class="btn" onclick="playStream('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8')">▶ Şimdi İzle</button>
+        </div>
+        <h3 style="margin-bottom:12px;">En Yeni & Önerilenler</h3>
+        <div class="vod-row" id="vod-grid"></div>
+      </div>
+    </div>
+
+    <!-- PC YÖNETİM PANELİ -->
+    <div id="pc-view" class="view">
+      <div class="pc-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <h2>PC Liste Yönetim Paneli</h2>
+          <button class="btn" onclick="load25Demo()">⚡ 25+ Örnek Liste Doldur</button>
+        </div>
+        <div class="form-grid">
+          <input type="text" id="in-name" placeholder="Liste Adı (ör: Titan IPTV)">
+          <input type="text" id="in-url" placeholder="M3U veya Xtream URL">
+          <input type="text" id="in-exp" placeholder="Bitiş Tarihi (ör: 25.12.2026)">
+          <button class="btn" onclick="addPlaylist()">+ Listeyi Kaydet</button>
+        </div>
+        <table class="list-table">
+          <thead>
+            <tr><th>Liste Adı</th><th>Bitiş Tarihi</th><th>Durum</th><th>İşlem</th></tr>
+          </thead>
+          <tbody id="pc-list-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Oynatıcı Modal -->
+  <div class="player-modal" id="player-modal">
+    <button class="close-player" onclick="closePlayer()">✕ Kapat (ESC)</button>
+    <video id="video-el" controls autoplay></video>
+  </div>
+
+  <script>
+    let playlists = JSON.parse(localStorage.getItem('mibox_playlists')) || [
+      { name: 'Titan FİKRET', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', exp: '15.12.2026', ok: true },
+      { name: 'FUN MAX', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', exp: '01.03.2027', ok: true },
+      { name: '3BG (Hata Testi)', url: '', exp: 'Süresi Doldu', ok: false }
+    ];
+
+    const demoChannels = [
+      { name: 'TRT 1 HD', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' },
+      { name: 'TRT Haber', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' },
+      { name: 'ATV HD', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' },
+      { name: 'Show TV', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' }
+    ];
+
+    const demoVods = [
+      { title: 'Perihan Abla', desc: 'Mahalle kültürünü ve sıcak komşuluk ilişkilerini anlatan unutulmaz Türk televizyon klasiği.', img: 'https://images.unsplash.com/photo-1518676590629-3dcbd9c5a5c9?w=400&q=80' },
+      { title: 'Adanalı', desc: 'Aksiyon ve komediyi bir araya getiren sevilen polisiye dizi.', img: 'https://images.unsplash.com/photo-1509347528160-9a9e33742cdb?w=400&q=80' },
+      { title: 'Dune: Çöl Gezegeni', desc: 'Evrenin en tehlikeli gezegeninde geçen epik bilim kurgu macerası.', img: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=400&q=80' },
+      { title: 'Oppenheimer', desc: 'Atom bombasının icadını ve bilim insanının iç hesaplaşmasını konu alan yapım.', img: 'https://images.unsplash.com/photo-1440404653325-ab127d49abc1?w=400&q=80' }
+    ];
+
+    function saveAndRender() {
+      localStorage.setItem('mibox_playlists', JSON.stringify(playlists));
+      document.getElementById('pl-count').innerText = playlists.length;
+
+      const tvGrid = document.getElementById('tv-playlist-grid');
+      tvGrid.innerHTML = playlists.map((p, i) => `
+        <div class="playlist-card" tabindex="0" onclick="selectPlaylist(${i})">
+          <h3>${p.name}</h3>
+          <div class="meta">Bitiş: ${p.exp}</div>
+          <span class="badge ${p.ok ? '' : 'err'}">${p.ok ? '● Aktif' : '✕ Sunucu Hatası (512)'}</span>
+        </div>
+      `).join('');
+
+      const pcBody = document.getElementById('pc-list-body');
+      pcBody.innerHTML = playlists.map((p, i) => `
+        <tr>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.exp}</td>
+          <td><span class="badge ${p.ok ? '' : 'err'}">${p.ok ? 'Aktif' : 'Hata'}</span></td>
+          <td><button class="btn btn-danger" onclick="deletePlaylist(${i})">Sil</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      if (tab === 'tv') {
+        document.querySelectorAll('.tab-btn')[0].classList.add('active');
+        document.getElementById('tv-view').classList.add('active');
+      } else {
+        document.querySelectorAll('.tab-btn')[1].classList.add('active');
+        document.getElementById('pc-view').classList.add('active');
+      }
+    }
+
+    function showScreen(id) {
+      ['screen-playlists', 'screen-menu', 'screen-live', 'screen-vod'].forEach(s => {
+        document.getElementById(s).style.display = (s === id) ? 'block' : 'none';
+      });
+    }
+
+    function selectPlaylist(idx) {
+      const p = playlists[idx];
+      if (!p.ok) {
+        alert('Sunucuya ulaşılamadı (Hata Kodu: 512). Lütfen bağlantınızı veya hesap süresini kontrol edin.');
+        return;
+      }
+      document.getElementById('active-pl-title').innerText = p.name;
+      showScreen('screen-menu');
+    }
+
+    function openLive() {
+      const grid = document.getElementById('channel-grid');
+      grid.innerHTML = demoChannels.map(c => `
+        <div class="channel-card" tabindex="0" onclick="playStream('${c.url}')">
+          <div style="font-size:28px; margin-bottom:8px;">📺</div>
+          <div style="font-weight:600; font-size:14px;">${c.name}</div>
+        </div>
+      `).join('');
+      showScreen('screen-live');
+    }
+
+    function openVod(type) {
+      const grid = document.getElementById('vod-grid');
+      grid.innerHTML = demoVods.map((v, i) => `
+        <div class="vod-card" tabindex="0" onfocus="updateHero(${i})" onmouseover="updateHero(${i})" onclick="playStream('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8')">
+          <img src="${v.img}" alt="${v.title}">
+          <div class="vod-info">${v.title}</div>
+        </div>
+      `).join('');
+      showScreen('screen-vod');
+    }
+
+    function updateHero(i) {
+      document.getElementById('hero-title').innerText = demoVods[i].title;
+      document.getElementById('hero-desc').innerText = demoVods[i].desc;
+    }
+
+    function addPlaylist() {
+      const name = document.getElementById('in-name').value.trim();
+      const url = document.getElementById('in-url').value.trim();
+      const exp = document.getElementById('in-exp').value.trim() || '30.12.2026';
+      if (!name) return alert('Lütfen liste adı girin.');
+      playlists.push({ name, url, exp, ok: true });
+      document.getElementById('in-name').value = '';
+      document.getElementById('in-url').value = '';
+      saveAndRender();
+    }
+
+    function deletePlaylist(i) {
+      playlists.splice(i, 1);
+      saveAndRender();
+    }
+
+    function load25Demo() {
+      for (let i = 1; i <= 25; i++) {
+        playlists.push({ name: `IPTV Liste #${i}`, url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', exp: '20.11.2027', ok: true });
+      }
+      saveAndRender();
+    }
+
+    let hls = null;
+    function playStream(url) {
+      const modal = document.getElementById('player-modal');
+      const video = document.getElementById('video-el');
+      modal.classList.add('active');
+      if (Hls.isSupported()) {
+        if (hls) hls.destroy();
+        hls = new Hls();
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      } else {
+        video.src = url;
+      }
+    }
+
+    function closePlayer() {
+      const modal = document.getElementById('player-modal');
+      const video = document.getElementById('video-el');
+      video.pause();
+      if (hls) hls.destroy();
+      modal.classList.remove('active');
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closePlayer();
+    });
+
+    saveAndRender();
+  </script>
+</body>
+</html>
